@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useMemo, useState } from "react";
+﻿import React, { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { Routes, Route, Link, NavLink, useNavigate, useParams } from "react-router-dom";
 import {
   Search, MapPin, ShoppingBag, UserRound, Heart, Menu, Leaf, ArrowRight,
@@ -7,6 +7,7 @@ import {
   CheckCircle2, ChevronDown, Truck, HandHeart, Recycle, Sparkles, Bell,
   MapPinned, Wallet, CircleHelp, X
 } from "lucide-react";
+import { api } from "./api";
 
 const AuthContext = createContext(null);
 const useAuth = () => useContext(AuthContext);
@@ -33,9 +34,24 @@ const categories = [
 
 function App() {
   const [user, setUser] = useState(() => {
-    try { return JSON.parse(localStorage.getItem("csm-user")) || null; } catch { return null; }
+    try { return localStorage.getItem("csm-token") ? JSON.parse(localStorage.getItem("csm-user")) : null; } catch { return null; }
   });
-  const [items, setItems] = useState(initialItems);
+  const [items, setItems] = useState([]);
+  useEffect(() => {
+    api("/items")
+        .then(data => setItems(data.map(item => ({
+            ...item,
+            id: item._id,
+            owner: item.owner?.name || "Community member",
+            ownerId: item.owner?._id,
+            price: 0,
+            distance: item.location || "Location not specified",
+            rating: "New",
+            reviews: 0,
+            color: "mint"
+        }))))
+        .catch(err => notify(err.message));
+}, []);
   const [requests, setRequests] = useState(() => {
     try { return JSON.parse(localStorage.getItem("csm-requests")) || []; }
     catch { return []; }
@@ -46,13 +62,41 @@ function App() {
   const [toast, setToast] = useState("");
   const notify = (message) => { setToast(message); window.setTimeout(() => setToast(""), 2600); };
   const login = (details) => { setUser(details); localStorage.setItem("csm-user", JSON.stringify(details)); };
-  const logout = () => { setUser(null); localStorage.removeItem("csm-user"); notify("You have been signed out."); };
-  const addItem = (item) => setItems((old) => [{ ...item, id: Date.now(), owner: user?.name || "You", ownerEmail: user?.email || "", distance: "Your neighbourhood", rating: 5, reviews: 0, available: true }, ...old]);
+  const logout = () => {
+    setUser(null);
+    localStorage.removeItem("csm-user");
+    localStorage.removeItem("csm-token");
+    notify("You have been signed out.");
+};
+  const addItem = async (item) => {
+    const data = await api("/items", "POST", {
+        ...item,
+        location: user.location
+    });
+
+    setItems(old => [{
+        ...data,
+        id: data._id,
+        owner: user.name,
+        ownerId: user.id,
+        ownerEmail: user.email,
+        price: 0,
+        distance: data.location || "Location not specified",
+        rating: "New",
+        reviews: 0,
+        color: "mint"
+    }, ...old]);
+};
   const requestItem = (item) => {
-    if (item.ownerEmail && item.ownerEmail === user?.email) {
-      notify("You cannot borrow your own listing.");
-      return false;
-    }
+    if (item.ownerId === user?.id) {
+    notify("You cannot borrow your own listing.");
+    return false;
+}
+
+if (!item.available) {
+    notify("This item is currently unavailable.");
+    return false;
+}
     const alreadyRequested = requests.some(r => r.itemId === item.id && r.requesterEmail === user?.email && r.status === "Pending");
     if (alreadyRequested) {
       notify("You already have a pending request for this item.");
@@ -247,8 +291,28 @@ function AuthPage({mode}) {
   const navigate = useNavigate();
   const [form, setForm] = useState({name:"",email:"",phone:"",location:"",password:""});
   const update = e => setForm({...form,[e.target.name]:e.target.value});
-  const submit = e => { e.preventDefault(); if(!form.email || !form.password || (isSignup && !form.name)){notify("Please complete the required fields.");return;} login({name:form.name || form.email.split("@")[0],email:form.email,location:form.location || "Your neighbourhood",trust:82}); notify(isSignup ? "Welcome to the community!" : "Welcome back!"); navigate("/dashboard"); };
-  return <main className="auth-page"><div className="auth-art"><div className="auth-art-inner"><span className="auth-leaf"><Recycle size={34}/></span><div className="eyebrow">COMMUNITY SURPLUS MESH</div><h2>Good things<br/>go <em>further</em><br/>together.</h2><p>Share what you have. Borrow what you need. Build a more connected, sustainable neighbourhood.</p><div className="auth-art-emoji">🧰 🌱 🤝</div></div></div><div className="auth-form-wrap"><div className="auth-form"><Link to="/" className="back-link">← Back to home</Link><div className="eyebrow">{isSignup ? "BECOME A MEMBER" : "WELCOME BACK"}</div><h1>{isSignup ? "Join your community" : "Sign in to your account"}</h1><p className="auth-sub">{isSignup ? "Create an account and start sharing locally." : "Your neighbourhood sharing network is waiting."}</p><form onSubmit={submit}>{isSignup && <><label>Full name</label><input name="name" value={form.name} onChange={update} placeholder="Enter your full name" required/><label>Phone number</label><input name="phone" value={form.phone} onChange={update} placeholder="+91 98765 43210"/></>}<label>Email address</label><input type="email" name="email" value={form.email} onChange={update} placeholder="you@example.com" required/><label>Password</label><input type="password" name="password" value={form.password} onChange={update} placeholder="Enter your password" required minLength="4"/>{isSignup && <><label>Your neighbourhood</label><input name="location" value={form.location} onChange={update} placeholder="e.g. Vijayanagar, Bengaluru"/></>}<button className="btn-primary btn-wide">{isSignup ? "Create account" : "Sign in"} <ArrowRight size={17}/></button></form><div className="auth-switch">{isSignup ? "Already a member?" : "New to Community Surplus Mesh?"} <Link to={isSignup ? "/signin" : "/signup"}>{isSignup ? "Sign in" : "Create an account"}</Link></div><div className="auth-security"><ShieldCheck size={16}/> Your details stay private. Exact addresses are never public.</div></div></div></main>;
+  const submit = async (e) => {
+    e.preventDefault();
+
+    try {
+        if (isSignup)
+            await api("/auth/register", "POST", form);
+
+        const data = await api("/auth/login", "POST", {
+            email: form.email,
+            password: form.password
+        });
+
+        localStorage.setItem("csm-token", data.token);
+        login(data.user);
+
+        notify(isSignup ? "Welcome to the community!" : "Welcome back!");
+        navigate("/dashboard");
+    } catch (err) {
+        notify(err.message);
+    }
+  };
+  return <main className="auth-page"><div className="auth-art"><div className="auth-art-inner"><span className="auth-leaf"><Recycle size={34}/></span><div className="eyebrow">COMMUNITY SURPLUS MESH</div><h2>Good things<br/>go <em>further</em><br/>together.</h2><p>Share what you have. Borrow what you need. Build a more connected, sustainable neighbourhood.</p><div className="auth-art-emoji">🧰 🌱 🤝</div></div></div><div className="auth-form-wrap"><div className="auth-form"><Link to="/" className="back-link">← Back to home</Link><div className="eyebrow">{isSignup ? "BECOME A MEMBER" : "WELCOME BACK"}</div><h1>{isSignup ? "Join your community" : "Sign in to your account"}</h1><p className="auth-sub">{isSignup ? "Create an account and start sharing locally." : "Your neighbourhood sharing network is waiting."}</p><form onSubmit={submit}>{isSignup && <><label>Full name</label><input name="name" value={form.name} onChange={update} placeholder="Enter your full name" required/><label>Phone number</label><input name="phone" value={form.phone} onChange={update} placeholder="+91 98765 43210"/></>}<label>Email address</label><input type="email" name="email" value={form.email} onChange={update} placeholder="you@example.com" required/><label>Password</label><input type="password" name="password" value={form.password} onChange={update} placeholder="Enter your password" required minLength="8"/>{isSignup && <><label>Your neighbourhood</label><input name="location" value={form.location} onChange={update} placeholder="e.g. Vijayanagar, Bengaluru"/></>}<button className="btn-primary btn-wide">{isSignup ? "Create account" : "Sign in"} <ArrowRight size={17}/></button></form><div className="auth-switch">{isSignup ? "Already a member?" : "New to Community Surplus Mesh?"} <Link to={isSignup ? "/signin" : "/signup"}>{isSignup ? "Sign in" : "Create an account"}</Link></div><div className="auth-security"><ShieldCheck size={16}/> Your details stay private. Exact addresses are never public.</div></div></div></main>;
 }
 
 function ListItem() {
@@ -267,16 +331,21 @@ function ListItem() {
   const update = (e) =>
     setForm({ ...form, [e.target.name]: e.target.value });
 
-  const submit = (e) => {
-    e.preventDefault();
-    addItem({
-      ...form,
-      price: 0,
-      deposit: Number(form.deposit)
-    });
-    notify("Your item is now listed!");
-    navigate("/browse");
-  };
+    const submit = async (e) => {
+        e.preventDefault();
+
+        try {
+            await addItem({
+                ...form,
+                deposit: Number(form.deposit)
+            });
+
+            notify("Your item is now listed!");
+            navigate("/browse");
+        } catch (err) {
+            notify(err.message);
+        }
+    };
 
   return (
     <main className="page container narrow-page">
@@ -400,7 +469,15 @@ function ListItem() {
 
 function Dashboard() {
   const {user,requests,items}=useAuth();
-  return <main className="page container"><div className="dashboard-welcome"><div><div className="eyebrow">YOUR COMMUNITY SPACE</div><h1>Hello, {user.name?.split(" ")[0]} 👋</h1><p>Here's what's happening in your sharing community.</p></div><Link to="/list-item" className="btn-primary"><Plus size={17}/> List an item</Link></div><div className="dashboard-stats"><Metric icon={<ShieldCheck/>} label="Your trust score" value="82 / 100" sub="Great standing" tone="green"/><Metric icon={<Repeat2/>} label="Items borrowed" value="8" sub="Across 6 neighbours"/><Metric icon={<HandHeart/>} label="Items shared" value="5" sub="Helping your community"/><Metric icon={<Leaf/>} label="Purchases avoided" value="₹3,450" sub="Estimated savings" tone="green"/></div><div className="dashboard-columns"><section className="panel"><div className="panel-heading"><h2>Recent requests</h2><Link to="/requests">View all <ArrowRight size={14}/></Link></div><div className="activity-list">{requests.slice(0,3).map(r=><div className="activity-row" key={r.id}><span className="activity-icon"><Package/></span><div><b>{r.item}</b><small>{r.type} · {r.date}</small></div><Status status={r.status}/></div>)}</div></section><section className="panel impact-card"><div className="impact-leaf"><Leaf/></div><div className="eyebrow">YOUR GREEN IMPACT</div><h2>You're making a difference.</h2><p>Every time you borrow instead of buying, you help reduce waste and make better use of existing resources.</p><div className="impact-progress"><span style={{width:"68%"}}/></div><small>Community contribution level · 68%</small><Link to="/how-it-works" className="text-link">How impact is measured <ArrowRight size={14}/></Link></section></div><section className="section dashboard-listings"><div className="section-heading"><div><div className="eyebrow">DISCOVER MORE</div><h2>Recommended for you</h2></div><Link to="/browse" className="text-link">Browse all <ArrowRight size={15}/></Link></div><div className="product-grid">{items.slice(0,4).map(i=><ProductCard item={i} key={i.id}/>)}</div></section></main>;
+  return <main className="page container"><div className="dashboard-welcome"><div><div className="eyebrow">YOUR COMMUNITY SPACE</div><h1>Hello, {user.name?.split(" ")[0]} 👋</h1><p>Here's what's happening in your sharing community.</p></div><div style={{display:"flex", gap:"10px", flexWrap:"wrap"}}>
+    <Link to="/profile" className="btn-secondary">
+        <UserRound size={17}/> My Profile
+    </Link>
+
+    <Link to="/list-item" className="btn-primary">
+        <Plus size={17}/> List an item
+    </Link>
+</div></div><div className="dashboard-stats"><Metric icon={<ShieldCheck/>} label="Your trust score" value="82 / 100" sub="Great standing" tone="green"/><Metric icon={<Repeat2/>} label="Items borrowed" value="8" sub="Across 6 neighbours"/><Metric icon={<HandHeart/>} label="Items shared" value="5" sub="Helping your community"/><Metric icon={<Leaf/>} label="Purchases avoided" value="₹3,450" sub="Estimated savings" tone="green"/></div><div className="dashboard-columns"><section className="panel"><div className="panel-heading"><h2>Recent requests</h2><Link to="/requests">View all <ArrowRight size={14}/></Link></div><div className="activity-list">{requests.slice(0,3).map(r=><div className="activity-row" key={r.id}><span className="activity-icon"><Package/></span><div><b>{r.item}</b><small>{r.type} · {r.date}</small></div><Status status={r.status}/></div>)}</div></section><section className="panel impact-card"><div className="impact-leaf"><Leaf/></div><div className="eyebrow">YOUR GREEN IMPACT</div><h2>You're making a difference.</h2><p>Every time you borrow instead of buying, you help reduce waste and make better use of existing resources.</p><div className="impact-progress"><span style={{width:"68%"}}/></div><small>Community contribution level · 68%</small><Link to="/how-it-works" className="text-link">How impact is measured <ArrowRight size={14}/></Link></section></div><section className="section dashboard-listings"><div className="section-heading"><div><div className="eyebrow">DISCOVER MORE</div><h2>Recommended for you</h2></div><Link to="/browse" className="text-link">Browse all <ArrowRight size={15}/></Link></div><div className="product-grid">{items.slice(0,4).map(i=><ProductCard item={i} key={i.id}/>)}</div></section></main>;
 }
 function Metric({icon,label,value,sub,tone}){return <div className="metric-card"><span className={`metric-icon ${tone||""}`}>{icon}</span><div><small>{label}</small><strong>{value}</strong><span>{sub}</span></div></div>;}
 function Status({status}){return <span className={`status status-${status.toLowerCase()}`}>{status}</span>;}
@@ -430,7 +507,20 @@ function Profile() {
   const [name,setName]=useState(user.name||"");
   const [location,setLocation]=useState(user.location||"");
   const [phone,setPhone]=useState(user.phone||"");
-  const save=e=>{e.preventDefault();login({...user,name,location,phone});notify("Profile updated successfully.");};
+  const save = async (e) => {
+    e.preventDefault();
+
+    try {
+        const data = await api("/auth/me", "PUT", {
+            name, location, phone
+        });
+
+        login({ ...user, ...data, id: data._id });
+        notify("Profile updated successfully.");
+    } catch (err) {
+        notify(err.message);
+    }
+};
   return <main className="page container narrow-page"><div className="breadcrumb"><Link to="/">Home</Link> / My profile</div><div className="page-heading"><div className="eyebrow">YOUR ACCOUNT</div><h1>My profile</h1><p>Manage your details and community information.</p></div><div className="profile-card"><div className="profile-top"><div className="profile-avatar">{name?.[0]?.toUpperCase()||"U"}</div><div><h2>{name}</h2><p>{user.email}</p><span className="verified"><ShieldCheck size={14}/> Community member</span></div></div><form onSubmit={save}><label>Full name</label><input value={name} onChange={e=>setName(e.target.value)} required/><label>Email address</label><input value={user.email} disabled/><label>Phone number</label><input value={phone} onChange={e=>setPhone(e.target.value)} placeholder="Add phone number"/><label>Neighbourhood</label><input value={location} onChange={e=>setLocation(e.target.value)} placeholder="Your area"/><button className="btn-primary btn-wide">Save changes</button></form></div></main>;
 }
 
@@ -441,3 +531,4 @@ function HowItWorks() {
 function NotFound(){return <main className="page container empty-state"><span>🌿</span><h1>Looks like this path wandered off.</h1><p>Let's get you back to the community.</p><Link to="/" className="btn-primary">Back to home</Link></main>;}
 
 export default App;
+
