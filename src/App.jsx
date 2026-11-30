@@ -1,5 +1,5 @@
-﻿import React, { createContext, useContext, useEffect, useMemo, useState, useCallback } from "react";
-import { Routes, Route, Link, NavLink, useNavigate, useParams, useLocation } from "react-router-dom";
+﻿import React, { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { Routes, Route, Link, NavLink, useNavigate, useParams } from "react-router-dom";
 import {
   Search, MapPin, ShoppingBag, UserRound, Heart, Menu, Leaf, ArrowRight,
   ShieldCheck, Package, Clock3, Star, Plus, Minus, SlidersHorizontal,
@@ -12,135 +12,114 @@ import { api } from "./api";
 const AuthContext = createContext(null);
 const useAuth = () => useContext(AuthContext);
 
+const initialItems = [
+  { id: 1, name: "Cordless Power Drill", category: "Tools & DIY", price: 0, deposit: 300, owner: "Ananya", distance: "0.8 km away", rating: 4.9, reviews: 18, condition: "Like new", emoji: "🛠️", color: "mint", description: "A reliable cordless drill for home repairs, furniture assembly and small DIY projects. Includes charger and two drill bits.", available: true },
+  { id: 2, name: "Aluminium Step Ladder", category: "Home & Garden", price: 0, deposit: 200, owner: "Rahul", distance: "1.2 km away", rating: 4.8, reviews: 12, condition: "Good", emoji: "🪜", color: "peach", description: "Sturdy foldable ladder, perfect for reaching shelves, changing bulbs and small home maintenance tasks.", available: true },
+  { id: 3, name: "DSLR Camera Kit", category: "Electronics", price: 0, deposit: 1200, owner: "Meera", distance: "1.5 km away", rating: 5.0, reviews: 9, condition: "Excellent", emoji: "📷", color: "lavender", description: "Camera body with standard lens, battery and carry case. Great for a weekend event or a photography project.", available: true },
+  { id: 4, name: "Camping Tent – 4 Person", category: "Sports & Outdoors", price: 0, deposit: 500, owner: "Karthik", distance: "2.1 km away", rating: 4.7, reviews: 21, condition: "Good", emoji: "⛺", color: "yellow", description: "Four-person tent with rain cover and storage bag. Ideal for a short camping trip.", available: true },
+  { id: 5, name: "Electric Pressure Washer", category: "Tools & DIY", price: 0, deposit: 700, owner: "Divya", distance: "2.4 km away", rating: 4.9, reviews: 7, condition: "Like new", emoji: "🚿", color: "blue", description: "Compact pressure washer suitable for patios, bikes, cars and outdoor cleaning.", available: true },
+  { id: 6, name: "Karaoke Speaker & Mic", category: "Events & Party", price: 0, deposit: 400, owner: "Arjun", distance: "2.8 km away", rating: 4.6, reviews: 14, condition: "Good", emoji: "🎤", color: "pink", description: "Portable Bluetooth speaker with wireless microphone. Perfect for small gatherings and celebrations.", available: true },
+  { id: 7, name: "Badminton Set", category: "Sports & Outdoors", price: 0, deposit: 150, owner: "Sneha", distance: "0.6 km away", rating: 4.9, reviews: 11, condition: "Good", emoji: "🏸", color: "mint", description: "Two rackets, shuttlecocks and a carry case. Ready for a friendly game.", available: true },
+  { id: 8, name: "Projector – Full HD", category: "Electronics", price: 0, deposit: 900, owner: "Vikram", distance: "3.0 km away", rating: 4.8, reviews: 16, condition: "Excellent", emoji: "📽️", color: "lavender", description: "Full HD projector with HDMI cable and remote. Great for movie nights or presentations.", available: true }
+];
+
 const categories = [
-  { name: "Tools & DIY", icon: "🛠️", count: "Browse tools" },
-  { name: "Electronics", icon: "📷", count: "Browse electronics" },
-  { name: "Home & Garden", icon: "🪴", count: "Browse home items" },
-  { name: "Sports & Outdoors", icon: "🏕️", count: "Browse outdoors" },
-  { name: "Events & Party", icon: "🎉", count: "Browse event items" },
-  { name: "Kitchen", icon: "🍳", count: "Browse kitchen items" },
-  { name: "Other", icon: "📦", count: "Browse other items" }
+  { name: "Tools & DIY", icon: "🛠️", count: "24 items" },
+  { name: "Electronics", icon: "📷", count: "18 items" },
+  { name: "Home & Garden", icon: "🪴", count: "32 items" },
+  { name: "Sports & Outdoors", icon: "🏕️", count: "16 items" },
+  { name: "Events & Party", icon: "🎉", count: "11 items" },
+  { name: "Kitchen", icon: "🍳", count: "20 items" }
 ];
 
 function App() {
-  const [user, setUser] = useState(null);
-  const [authReady, setAuthReady] = useState(() => !localStorage.getItem("csm-token"));
+  const [user, setUser] = useState(() => {
+    try { return localStorage.getItem("csm-token") ? JSON.parse(localStorage.getItem("csm-user")) : null; } catch { return null; }
+  });
   const [items, setItems] = useState([]);
-  const [requests, setRequests] = useState([]);
-  const [itemsLoading, setItemsLoading] = useState(true);
-  const [requestsLoading, setRequestsLoading] = useState(false);
+  useEffect(() => {
+    api("/items")
+        .then(data => setItems(data.map(item => ({
+            ...item,
+            id: item._id,
+            owner: item.owner?.name || "Community member",
+            ownerId: item.owner?._id,
+            price: 0,
+            distance: item.location || "Location not specified",
+            rating: "New",
+            reviews: 0,
+            color: "mint"
+        }))))
+        .catch(err => notify(err.message));
+}, []);
+  const [requests, setRequests] = useState(() => {
+    try { return JSON.parse(localStorage.getItem("csm-requests")) || []; }
+    catch { return []; }
+  });
+  useEffect(() => {
+    localStorage.setItem("csm-requests", JSON.stringify(requests));
+  }, [requests]);
   const [toast, setToast] = useState("");
   const notify = (message) => { setToast(message); window.setTimeout(() => setToast(""), 2600); };
-  const login = (details) => {
-    const normalized = { ...details, id: details.id || details._id };
-    setUser(normalized);
-    localStorage.setItem("csm-user", JSON.stringify(normalized));
-  };
+  const login = (details) => { setUser(details); localStorage.setItem("csm-user", JSON.stringify(details)); };
   const logout = () => {
     setUser(null);
-    setRequests([]);
     localStorage.removeItem("csm-user");
     localStorage.removeItem("csm-token");
     notify("You have been signed out.");
 };
-  const normalizeItem = (item) => ({
-    ...item,
-    id: item._id,
-    ownerName: item.owner?.name || "Community member",
-    owner: item.owner?.name || "Community member",
-    ownerId: item.owner?._id || item.owner,
-    price: 0,
-    distance: item.location || "Location not specified",
-    rating: "New",
-    reviews: 0,
-    color: "mint",
-    available: item.available !== false
-  });
-  const refreshItems = useCallback(async () => {
-    setItemsLoading(true);
-    try {
-      const data = await api("/items");
-      setItems(data.map(normalizeItem));
-    } finally {
-      setItemsLoading(false);
-    }
-  }, []);
-  const refreshRequests = useCallback(async () => {
-    if (!user) { setRequests([]); return; }
-    setRequestsLoading(true);
-    try {
-      const [outgoing, incoming] = await Promise.all([
-        api("/borrow/mine"), api("/borrow/owner")
-      ]);
-      const normalizeRequest = (request, incomingView) => ({
-        id: request._id,
-        itemId: request.item?._id,
-        item: request.item?.name || "Deleted item",
-        owner: request.owner?.name || "Community member",
-        ownerName: request.owner?.name || "Community member",
-        ownerEmail: request.owner?.email || "",
-        requesterName: request.borrower?.name || "Community member",
-        requesterEmail: request.borrower?.email || "",
-        requestedAt: request.requestedAt || request.createdAt,
-        date: new Date(request.requestedAt || request.createdAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }),
-        status: request.status.charAt(0).toUpperCase() + request.status.slice(1),
-        rawStatus: request.status,
-        type: incomingView ? "Lending" : "Borrowing",
-        incoming: incomingView,
-        deposit: request.item?.deposit || 0,
-        itemAvailable: request.item?.available === true
-      });
-      setRequests([
-        ...incoming.map(request => normalizeRequest(request, true)),
-        ...outgoing.map(request => normalizeRequest(request, false))
-      ].sort((a, b) => new Date(b.requestedAt) - new Date(a.requestedAt)));
-    } finally {
-      setRequestsLoading(false);
-    }
-  }, [user]);
-
-  useEffect(() => {
-    if (!localStorage.getItem("csm-token")) return;
-    api("/auth/me").then(profile => login({ ...profile, id: profile._id }))
-      .catch(() => { localStorage.removeItem("csm-token"); localStorage.removeItem("csm-user"); setUser(null); })
-      .finally(() => setAuthReady(true));
-  }, []);
-  useEffect(() => {
-    const handleUnauthorized = () => {
-      setUser(null);
-      setRequests([]);
-      setAuthReady(true);
-    };
-    window.addEventListener("csm:unauthorized", handleUnauthorized);
-    return () => window.removeEventListener("csm:unauthorized", handleUnauthorized);
-  }, []);
-  useEffect(() => {
-    refreshItems().catch(err => notify(err.message));
-  }, [refreshItems]);
-  useEffect(() => {
-    refreshRequests().catch(err => notify(err.message));
-  }, [refreshRequests]);
   const addItem = async (item) => {
-    await api("/items", "POST", {
+    const data = await api("/items", "POST", {
         ...item,
         location: user.location
     });
-    await refreshItems();
+
+    setItems(old => [{
+        ...data,
+        id: data._id,
+        owner: user.name,
+        ownerId: user.id,
+        ownerEmail: user.email,
+        price: 0,
+        distance: data.location || "Location not specified",
+        rating: "New",
+        reviews: 0,
+        color: "mint"
+    }, ...old]);
 };
-  const requestItem = async (item) => {
-    await api(`/borrow/${item.id}`, "POST", {});
-    await Promise.all([refreshRequests(), refreshItems()]);
-  };
-  const respondToRequest = async (requestId, status) => {
-    await api(`/borrow/${requestId}/respond`, "PATCH", { status });
-    await Promise.all([refreshRequests(), refreshItems()]);
-  };
-  const confirmReturn = async (requestId) => {
-    await api(`/borrow/${requestId}/return`, "PATCH", {});
-    await Promise.all([refreshRequests(), refreshItems()]);
+  const requestItem = (item) => {
+    if (item.ownerId === user?.id) {
+    notify("You cannot borrow your own listing.");
+    return false;
+}
+
+if (!item.available) {
+    notify("This item is currently unavailable.");
+    return false;
+}
+    const alreadyRequested = requests.some(r => r.itemId === item.id && r.requesterEmail === user?.email && r.status === "Pending");
+    if (alreadyRequested) {
+      notify("You already have a pending request for this item.");
+      return false;
+    }
+    setRequests((old) => [{
+      id: `REQ-${Date.now()}`,
+      itemId: item.id,
+      item: item.name,
+      owner: item.owner,
+      ownerName: item.owner,
+      ownerEmail: item.ownerEmail || "",
+      requesterName: user?.name || "Community member",
+      requesterEmail: user?.email || "",
+      date: new Date().toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }),
+      status: "Pending",
+      type: "Borrowing",
+      deposit: item.deposit
+    }, ...old]);
+    return true;
   };
   return (
-    <AuthContext.Provider value={{ user, authReady, login, logout, items, itemsLoading, refreshItems, addItem, requests, requestsLoading, refreshRequests, requestItem, respondToRequest, confirmReturn, notify }}>
+    <AuthContext.Provider value={{ user, login, logout, items, addItem, requests, setRequests, requestItem, notify }}>
       <div className="app-shell">
         <Header />
         <Routes>
@@ -148,7 +127,6 @@ function App() {
           <Route path="/browse" element={<Browse />} />
           <Route path="/item/:id" element={<ItemDetails />} />
           <Route path="/list-item" element={<Protected><ListItem /></Protected>} />
-          <Route path="/my-listings" element={<Protected><MyListings /></Protected>} />
           <Route path="/dashboard" element={<Protected><Dashboard /></Protected>} />
           <Route path="/requests" element={<Protected><Requests /></Protected>} />
           <Route path="/transactions" element={<Protected><Transactions /></Protected>} />
@@ -168,16 +146,15 @@ function App() {
 function Header() {
   const { user, logout } = useAuth();
   const [query, setQuery] = useState("");
-  const [searchCategory, setSearchCategory] = useState("All categories");
   const [mobileOpen, setMobileOpen] = useState(false);
   const navigate = useNavigate();
-  const submit = (e) => { e.preventDefault(); const params = new URLSearchParams(); if (query.trim()) params.set("q", query.trim()); if (searchCategory !== "All categories") params.set("category", searchCategory); navigate(`/browse?${params.toString()}`); };
+  const submit = (e) => { e.preventDefault(); navigate(`/browse?q=${encodeURIComponent(query)}`); };
   return <>
     <div className="top-strip"><span><Leaf size={13} /> Share more. Buy less. Live greener.</span><span>Building a sharing community, one item at a time</span></div>
     <header className="header">
       <Link to="/" className="brand"><span className="brand-mark"><Recycle size={24}/></span><span>community<span className="brand-light">surplus</span><small>MESH</small></span></Link>
       <form className="searchbar" onSubmit={submit}>
-        <select aria-label="Search category" value={searchCategory} onChange={e => setSearchCategory(e.target.value)}><option>All categories</option>{categories.map(c => <option key={c.name}>{c.name}</option>)}</select>
+        <select aria-label="Search category"><option>All categories</option>{categories.map(c => <option key={c.name}>{c.name}</option>)}</select>
         <input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search for items to borrow near you..." />
         <button aria-label="Search"><Search size={20}/></button>
       </form>
@@ -193,7 +170,6 @@ function Header() {
         <Link to="/browse" className="nav-all"><Menu size={17}/> All items</Link>
         <NavLink to="/browse">Explore nearby</NavLink>
         <NavLink to="/list-item">Lend an item</NavLink>
-        {user && <NavLink to="/my-listings">My listings</NavLink>}
         <NavLink to="/how-it-works">How it works</NavLink>
         <NavLink to="/dashboard">My community</NavLink>
         <span className="nav-spacer"/>
@@ -208,7 +184,7 @@ function Footer() {
     <div className="footer-main">
       <div className="footer-brand"><div className="brand"><span className="brand-mark"><Recycle size={24}/></span><span>community<span className="brand-light">surplus</span><small>MESH</small></span></div><p>A neighbourhood where useful things get used more. Borrow, lend and make a little less waste together.</p></div>
       <div><h4>Discover</h4><Link to="/browse">Browse items</Link><Link to="/list-item">Lend an item</Link><Link to="/how-it-works">How it works</Link></div>
-      <div><h4>Your account</h4><Link to="/dashboard">Dashboard</Link><Link to="/my-listings">My listings</Link><Link to="/requests">My requests</Link><Link to="/profile">Profile</Link></div>
+      <div><h4>Your account</h4><Link to="/dashboard">Dashboard</Link><Link to="/requests">My requests</Link><Link to="/profile">Profile</Link></div>
       <div><h4>Our purpose</h4><span>Responsible consumption</span><span>Neighbourhood trust</span><span>Less waste, more sharing</span></div>
     </div>
     <div className="footer-bottom"><span>© 2026 Community Surplus Mesh</span><span>Designed for SDG 12 · Responsible Consumption and Production</span></div>
@@ -217,7 +193,7 @@ function Footer() {
 
 function ProductCard({ item }) {
   return <article className="product-card">
-    <Link to={`/item/${item.id}`} className={`product-image ${item.color || "mint"}`}>{item.image && <img className="item-photo" style={{position:"absolute",inset:0,width:"100%",height:"100%",objectFit:"cover"}} src={item.image} alt={item.name} loading="lazy" referrerPolicy="no-referrer" onError={event => { event.currentTarget.hidden = true; }}/>}<span className="item-emoji">{item.emoji || "📦"}</span><span className="condition-pill">{item.condition}</span><span className="save-btn" aria-hidden="true"><Heart size={17}/></span></Link>
+    <Link to={`/item/${item.id}`} className={`product-image ${item.color || "mint"}`}><span className="item-emoji">{item.emoji}</span><span className="condition-pill">{item.condition}</span><button className="save-btn" onClick={e => { e.preventDefault(); e.currentTarget.classList.toggle("saved"); }}><Heart size={17}/></button></Link>
     <div className="product-info">
       <div className="product-category">{item.category}</div>
       <Link to={`/item/${item.id}`} className="product-name">{item.name}</Link>
@@ -249,7 +225,7 @@ function Home() {
         </div>
       </section>
       <section className="stats-strip">
-        <div><strong>Share</strong><span>Useful household items</span></div><div><strong>Borrow</strong><span>From your neighbours</span></div><div><strong>Reuse</strong><span>Make resources go further</span></div><div><strong>SDG 12</strong><span>Responsible consumption</span></div>
+        <div><strong>120+</strong><span>Items shared</span></div><div><strong>85+</strong><span>Local members</span></div><div><strong>₹45k+</strong><span>Community savings</span></div><div><strong>SDG 12</strong><span>Responsible consumption</span></div>
       </section>
       <section className="section container">
         <div className="section-heading"><div><div className="eyebrow">FIND WHAT YOU NEED</div><h2>Explore by category</h2><p>From weekend projects to everyday needs.</p></div><Link to="/browse" className="text-link">View all categories <ArrowRight size={16}/></Link></div>
@@ -270,16 +246,11 @@ function Home() {
 function Step({n, icon, title, text}) { return <div className="step-card"><span className="step-number">{n}</span><div className="step-icon">{icon}</div><h3>{title}</h3><p>{text}</p></div>; }
 
 function Browse() {
-  const { items, itemsLoading } = useAuth();
-  const location = useLocation();
-  const [search, setSearch] = useState("");
-  const [category, setCategory] = useState("All categories");
+  const { items } = useAuth();
+  const params = new URLSearchParams(window.location.search);
+  const [search, setSearch] = useState(params.get("q") || "");
+  const [category, setCategory] = useState(params.get("category") || "All categories");
   const [sort, setSort] = useState("recommended");
-  useEffect(() => {
-    const params = new URLSearchParams(location.search);
-    setSearch(params.get("q") || "");
-    setCategory(params.get("category") || "All categories");
-  }, [location.search]);
   const filtered = useMemo(() => {
     let result = items.filter(i => (category === "All categories" || i.category === category) && `${i.name} ${i.category} ${i.owner}`.toLowerCase().includes(search.toLowerCase()));
     if (sort === "price-low") result.sort((a,b) => a.price-b.price);
@@ -290,8 +261,8 @@ function Browse() {
     <div className="breadcrumb"><Link to="/">Home</Link> / Explore items</div>
     <div className="page-title-row"><div><div className="eyebrow">YOUR NEIGHBOURHOOD MARKETPLACE</div><h1>Explore items</h1><p>Find useful things shared by people around you.</p></div><Link to="/list-item" className="btn-primary"><Plus size={17}/> Lend an item</Link></div>
     <div className="browse-layout">
-      <aside className="filter-panel"><h3><SlidersHorizontal size={17}/> Filters</h3><label>Category</label><select value={category} onChange={e=>setCategory(e.target.value)}><option>All categories</option>{categories.map(c=><option key={c.name}>{c.name}</option>)}</select><label>Search</label><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search items..."/><label>Sort by</label><select value={sort} onChange={e=>setSort(e.target.value)}><option value="recommended">Recommended</option><option value="price-low">Deposit: low to high</option><option value="price-high">Deposit: high to low</option></select><div className="filter-note"><ShieldCheck size={17}/><span>Exact pickup locations are shared only after a request is approved.</span></div></aside>
-      <div className="browse-results"><div className="results-top"><b>{itemsLoading ? "Loading items…" : `${filtered.length} items found`}</b><span><MapPin size={14}/> Within your neighbourhood</span></div>{itemsLoading ? <div className="empty-state"><h3>Loading community listings</h3></div> : filtered.length ? <div className="product-grid">{filtered.map(item=><ProductCard item={item} key={item.id}/>)}</div> : <div className="empty-state"><span>🔎</span><h3>No items found</h3><p>Try another search or category.</p><button className="btn-secondary" onClick={()=>{setSearch("");setCategory("All categories");}}>Clear filters</button></div>}</div>
+      <aside className="filter-panel"><h3><SlidersHorizontal size={17}/> Filters</h3><label>Category</label><select value={category} onChange={e=>setCategory(e.target.value)}><option>All categories</option>{categories.map(c=><option key={c.name}>{c.name}</option>)}</select><label>Search</label><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search items..."/><label>Sort by</label><select value={sort} onChange={e=>setSort(e.target.value)}><option value="recommended">Recommended</option><option value="price-low">Price: low to high</option><option value="price-high">Price: high to low</option></select><div className="filter-note"><ShieldCheck size={17}/><span>Exact pickup locations are shared only after a request is approved.</span></div></aside>
+      <div className="browse-results"><div className="results-top"><b>{filtered.length} items found</b><span><MapPin size={14}/> Within your neighbourhood</span></div>{filtered.length ? <div className="product-grid">{filtered.map(item=><ProductCard item={item} key={item.id}/>)}</div> : <div className="empty-state"><span>🔎</span><h3>No items found</h3><p>Try another search or category.</p><button className="btn-secondary" onClick={()=>{setSearch("");setCategory("All categories");}}>Clear filters</button></div>}</div>
     </div>
   </main>;
 }
@@ -299,38 +270,19 @@ function Browse() {
 function ItemDetails() {
   const { id } = useParams();
   const { items, user, requestItem, notify } = useAuth();
-  const [loadedItem, setLoadedItem] = useState(null);
-  const [loading, setLoading] = useState(false);
-  const [loadError, setLoadError] = useState("");
-  const listedItem = items.find(i => String(i.id) === id);
-  const item = listedItem || loadedItem;
+  const item = items.find(i => String(i.id) === id);
   const navigate = useNavigate();
-  useEffect(() => {
-    if (listedItem) { setLoadedItem(null); return; }
-    let active = true;
-    setLoading(true);
-    api(`/items/${id}`).then(data => {
-      if (active) setLoadedItem({ ...data, id: data._id, ownerName: data.owner?.name || "Community member", owner: data.owner?.name || "Community member", ownerId: data.owner?._id || data.owner, distance: data.location || "Location not specified", rating: "New", reviews: 0, color: "mint", available: data.available !== false });
-    }).catch(error => { if (active) setLoadError(error.message); })
-      .finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
-  }, [id, listedItem]);
-  const borrow = async () => {
+  if (!item) return <main className="page container"><div className="empty-state"><h2>Item not found</h2><Link to="/browse" className="btn-primary">Browse items</Link></div></main>;
+  const borrow = () => {
     if (!user) { notify("Please sign in to request an item."); navigate("/signin"); return; }
-    try {
-      await requestItem(item);
-      notify("Borrow request sent to the owner.");
-      navigate("/requests");
-    } catch (error) { notify(error.message); }
+    const sent = requestItem(item);
+    if (sent) { notify("Borrow request sent to the owner."); navigate("/requests"); }
   };
-  if (!item) return <main className="page container"><div className="empty-state"><h2>{loading ? "Loading item…" : loadError || "Item not found"}</h2><Link to="/browse" className="btn-primary">Browse items</Link></div></main>;
-  const ownItem = String(item.ownerId) === String(user?.id);
-  const canBorrow = Boolean(user) && !ownItem && item.available;
-  return <main className="page container"><div className="breadcrumb"><Link to="/">Home</Link> / <Link to="/browse">Explore</Link> / {item.name}</div><div className="detail-layout"><div className={`detail-image ${item.color}`}><span>{item.emoji || "📦"}</span><small>{item.condition} condition</small></div><div className="detail-info"><div className="eyebrow">{item.category}</div><h1>{item.name}</h1><p className="detail-description">{item.description}</p><div className="price-panel"><div><small>Borrowing cost</small><strong style={{ color: "#218838" }}>FREE 💚</strong></div><div><small>Simulated refundable deposit</small><strong>₹{item.deposit}</strong></div></div><div className="owner-card"><div className="owner-avatar">{item.owner?.[0] || "C"}</div><div><small>Shared by</small><b>{item.owner}</b><span><MapPin size={13}/>{item.distance}</span></div></div><div className="detail-trust"><ShieldCheck size={18}/><p>Deposit information is simulated. No payment is collected through this prototype.</p></div><button className="btn-primary btn-wide" disabled={!canBorrow} onClick={borrow}>{ownItem ? "This is your listing" : !user ? "Sign in to request" : !item.available ? "Currently unavailable" : "Request to borrow"} {canBorrow && <ArrowRight size={17}/>}</button></div></div></main>;
+  return <main className="page container"><div className="breadcrumb"><Link to="/">Home</Link> / <Link to="/browse">Explore</Link> / {item.name}</div><div className="detail-layout"><div className={`detail-image ${item.color}`}><span>{item.emoji}</span><small>{item.condition} condition</small></div><div className="detail-info"><div className="eyebrow">{item.category}</div><h1>{item.name}</h1><div className="rating"><Star size={15} fill="currentColor"/> {item.rating} <span>({item.reviews} neighbour reviews)</span></div><p className="detail-description">{item.description}</p><div className="price-panel"><div><small>Borrowing cost</small><strong style={{ color: "#218838" }}>FREE 💚</strong></div><div><small>Refundable security deposit</small><strong>₹{item.deposit}</strong></div></div><div className="owner-card"><div className="owner-avatar">{item.owner[0]}</div><div><small>Shared by</small><b>{item.owner}</b><span><MapPin size={13}/>{item.distance}</span></div><span className="verified"><ShieldCheck size={15}/> Trusted member</span></div><div className="detail-trust"><ShieldCheck size={18}/><p>Your deposit is refundable after the item is returned in good condition. Exact pickup details are shared after approval.</p></div><button className="btn-primary btn-wide" onClick={borrow}>Request to borrow <ArrowRight size={17}/></button><small className="muted-note"><LockIcon/> No payment is collected in this demo.</small></div></div></main>;
 }
 function LockIcon(){return <ShieldCheck size={13}/>;}
 
-function Protected({children}) { const {user,authReady}=useAuth(); return !authReady ? <main className="page container"><div className="empty-state">Checking your session…</div></main> : user ? children : <AuthRedirect/>; }
+function Protected({children}) { const {user}=useAuth(); return user ? children : <AuthRedirect/>; }
 function AuthRedirect(){return <main className="page container"><div className="empty-state"><span>🔐</span><h2>Sign in to continue</h2><p>Create an account or sign in to access your community dashboard.</p><Link className="btn-primary" to="/signin">Sign in</Link></div></main>;}
 
 function AuthPage({mode}) {
@@ -373,7 +325,6 @@ function ListItem() {
     deposit: "",
     condition: "Good",
     description: "",
-    image: "",
     emoji: "📦"
   });
 
@@ -454,15 +405,6 @@ function ListItem() {
           placeholder="Describe the item, what's included and any usage notes..."
         />
 
-        <label>Image URL (optional)</label>
-        <input
-          name="image"
-          type="url"
-          value={form.image}
-          onChange={update}
-          placeholder="https://example.com/item-photo.jpg"
-        />
-
         <label>Choose an item icon</label>
         <div className="emoji-picker">
           {["📦", "🛠️", "📷", "🪜", "⛺", "🎤", "🏸", "🍳", "🪴", "📽️"].map(em => (
@@ -525,52 +467,39 @@ function ListItem() {
   );
 }
 
-function MyListings() {
-  const { notify, refreshItems } = useAuth();
-  const [listings, setListings] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [editing, setEditing] = useState(null);
-  const [draft, setDraft] = useState({});
-  const load = async () => { setLoading(true); try { setListings(await api("/items/my-listings")); } catch (error) { notify(error.message); } finally { setLoading(false); } };
-  useEffect(() => { load(); }, []);
-  const update = event => setDraft(value => ({ ...value, [event.target.name]:event.target.value }));
-  const save = async event => { event.preventDefault(); try { await api(`/items/${editing}`, "PUT", { ...draft, deposit:Number(draft.deposit) }); notify("Listing updated."); setEditing(null); await Promise.all([load(), refreshItems()]); } catch (error) { notify(error.message); } };
-  const remove = async item => { if (!window.confirm(`Delete “${item.name}” from your listings?`)) return; try { await api(`/items/${item._id}`, "DELETE"); notify("Listing deleted."); await Promise.all([load(), refreshItems()]); } catch (error) { notify(error.message); } };
-  const beginEdit = item => { setEditing(item._id); setDraft({ name:item.name, description:item.description, category:item.category, condition:item.condition, deposit:item.deposit, image:item.image || "", location:item.location || "", emoji:item.emoji || "📦" }); };
-  return <main className="page container"><div className="breadcrumb"><Link to="/">Home</Link> / My listings</div><div className="page-title-row"><div><div className="eyebrow">YOUR SHARED ITEMS</div><h1>My listings</h1><p>Manage your listings and see which items are currently borrowed.</p></div><Link to="/list-item" className="btn-primary"><Plus size={16}/> List an item</Link></div>
-  {loading ? <div className="empty-state">Loading your listings…</div> : listings.length === 0 ? <div className="empty-state"><h3>You have not listed anything yet</h3><p>Share a useful item with your neighbourhood.</p><Link to="/list-item" className="btn-primary">List an item</Link></div> : <div className="panel table-panel"><div className="table-scroll"><table><thead><tr><th>Item</th><th>Category</th><th>Condition</th><th>Deposit</th><th>Availability</th><th>Actions</th></tr></thead><tbody>{listings.map(item => <React.Fragment key={item._id}><tr><td><b>{item.emoji || "📦"} {item.name}</b></td><td>{item.category}</td><td>{item.condition}</td><td>₹{item.deposit}</td><td><Status status={item.available ? "Available" : "Unavailable"}/></td><td>{item.available ? <><button className="table-action" onClick={() => beginEdit(item)}>Edit</button><button className="table-action" onClick={() => remove(item)}>Delete</button></> : <span className="muted">Active borrowing</span>}</td></tr>{editing === item._id && <tr><td colSpan="6"><form className="form-card" onSubmit={save}><div className="form-two"><div><label>Item name</label><input name="name" value={draft.name} onChange={update} required/></div><div><label>Category</label><select name="category" value={draft.category} onChange={update}>{categories.map(c => <option key={c.name}>{c.name}</option>)}</select></div><div><label>Condition</label><select name="condition" value={draft.condition} onChange={update}>{["Like new","Excellent","Good","Fair"].map(c => <option key={c}>{c}</option>)}</select></div><div><label>Simulated deposit (₹)</label><input name="deposit" type="number" min="0" value={draft.deposit} onChange={update} required/></div></div><label>Description</label><textarea name="description" rows="3" value={draft.description} onChange={update} required/><label>Image URL (optional)</label><input name="image" type="url" value={draft.image} onChange={update}/><button className="btn-primary" style={{marginTop:"16px"}}>Save changes</button><button type="button" className="btn-secondary" onClick={() => setEditing(null)}>Cancel</button></form></td></tr>}</React.Fragment>)}</tbody></table></div></div>}</main>;
-}
-
 function Dashboard() {
-  const { user, requests, items, itemsLoading, notify } = useAuth();
-  const [myListings, setMyListings] = useState([]);
-  const [loading, setLoading] = useState(true);
-  useEffect(() => { api("/items/my-listings").then(setMyListings).catch(error => notify(error.message)).finally(() => setLoading(false)); }, []);
-  const sent = requests.filter(r => !r.incoming);
-  const incoming = requests.filter(r => r.incoming);
-  const metrics = [[<Package/>,"Items listed",loading ? "…" : myListings.length],[<ClipboardList/>,"Requests sent",sent.length],[<HandHeart/>,"Incoming requests",incoming.length],[<Repeat2/>,"Active borrowings",sent.filter(r => r.rawStatus === "approved").length],[<CheckCircle2/>,"Completed returns",sent.filter(r => r.rawStatus === "returned").length]];
-  return <main className="page container"><div className="dashboard-welcome"><div><div className="eyebrow">YOUR COMMUNITY SPACE</div><h1>Hello, {user.name?.split(" ")[0]} 👋</h1><p>Activity shown here comes from saved listings and borrowing records.</p></div><div style={{display:"flex",gap:"10px",flexWrap:"wrap"}}><Link to="/profile" className="btn-secondary"><UserRound size={17}/> My Profile</Link><Link to="/list-item" className="btn-primary"><Plus size={17}/> List an item</Link></div></div><div className="dashboard-stats">{metrics.map(([icon,label,value]) => <Metric key={label} icon={icon} label={label} value={value} sub="From your account records"/>)}</div><div className="dashboard-columns"><section className="panel"><div className="panel-heading"><h2>Recent requests</h2><Link to="/requests">View all <ArrowRight size={14}/></Link></div>{requests.length ? <div className="activity-list">{requests.slice(0,5).map(r => <div className="activity-row" key={r.id}><span className="activity-icon"><Package/></span><div><b>{r.item}</b><small>{r.type} · {r.date}</small></div><Status status={r.status}/></div>)}</div> : <div className="empty-state"><p>Your borrowing activity will appear here.</p></div>}</section><section className="panel impact-card"><div className="impact-leaf"><Leaf/></div><div className="eyebrow">COMMUNITY SHARING</div><h2>Make useful things go further.</h2><p>List an item or find something nearby to borrow. Deposit amounts are informational and simulated.</p><Link to="/how-it-works" className="text-link">How it works <ArrowRight size={14}/></Link></section></div><section className="section dashboard-listings"><div className="section-heading"><div><div className="eyebrow">AVAILABLE COMMUNITY ITEMS</div><h2>Browse listings</h2></div><Link to="/browse" className="text-link">Browse all <ArrowRight size={15}/></Link></div>{itemsLoading ? <p>Loading listings…</p> : <div className="product-grid">{items.slice(0,4).map(item => <ProductCard item={item} key={item.id}/>)}</div>}</section></main>;
+  const {user,requests,items}=useAuth();
+  return <main className="page container"><div className="dashboard-welcome"><div><div className="eyebrow">YOUR COMMUNITY SPACE</div><h1>Hello, {user.name?.split(" ")[0]} 👋</h1><p>Here's what's happening in your sharing community.</p></div><div style={{display:"flex", gap:"10px", flexWrap:"wrap"}}>
+    <Link to="/profile" className="btn-secondary">
+        <UserRound size={17}/> My Profile
+    </Link>
+
+    <Link to="/list-item" className="btn-primary">
+        <Plus size={17}/> List an item
+    </Link>
+</div></div><div className="dashboard-stats"><Metric icon={<ShieldCheck/>} label="Your trust score" value="82 / 100" sub="Great standing" tone="green"/><Metric icon={<Repeat2/>} label="Items borrowed" value="8" sub="Across 6 neighbours"/><Metric icon={<HandHeart/>} label="Items shared" value="5" sub="Helping your community"/><Metric icon={<Leaf/>} label="Purchases avoided" value="₹3,450" sub="Estimated savings" tone="green"/></div><div className="dashboard-columns"><section className="panel"><div className="panel-heading"><h2>Recent requests</h2><Link to="/requests">View all <ArrowRight size={14}/></Link></div><div className="activity-list">{requests.slice(0,3).map(r=><div className="activity-row" key={r.id}><span className="activity-icon"><Package/></span><div><b>{r.item}</b><small>{r.type} · {r.date}</small></div><Status status={r.status}/></div>)}</div></section><section className="panel impact-card"><div className="impact-leaf"><Leaf/></div><div className="eyebrow">YOUR GREEN IMPACT</div><h2>You're making a difference.</h2><p>Every time you borrow instead of buying, you help reduce waste and make better use of existing resources.</p><div className="impact-progress"><span style={{width:"68%"}}/></div><small>Community contribution level · 68%</small><Link to="/how-it-works" className="text-link">How impact is measured <ArrowRight size={14}/></Link></section></div><section className="section dashboard-listings"><div className="section-heading"><div><div className="eyebrow">DISCOVER MORE</div><h2>Recommended for you</h2></div><Link to="/browse" className="text-link">Browse all <ArrowRight size={15}/></Link></div><div className="product-grid">{items.slice(0,4).map(i=><ProductCard item={i} key={i.id}/>)}</div></section></main>;
 }
-function Metric({icon,label,value,sub}) { return <div className="metric-card"><span className="metric-icon green">{icon}</span><div><small>{label}</small><strong>{value}</strong><span>{sub}</span></div></div>; }
-function Status({status}) { return <span className={`status status-${String(status).toLowerCase()}`}>{status}</span>; }
+function Metric({icon,label,value,sub,tone}){return <div className="metric-card"><span className={`metric-icon ${tone||""}`}>{icon}</span><div><small>{label}</small><strong>{value}</strong><span>{sub}</span></div></div>;}
+function Status({status}){return <span className={`status status-${status.toLowerCase()}`}>{status}</span>;}
 
 function Requests() {
-  const { requests, respondToRequest, confirmReturn, requestsLoading, refreshRequests, notify } = useAuth();
-  const [busyId, setBusyId] = useState(null);
-  const incoming = requests.filter(r => r.incoming);
-  const outgoing = requests.filter(r => !r.incoming);
-  const act = async (request, action) => { setBusyId(request.id); try { if (action === "return") await confirmReturn(request.id); else await respondToRequest(request.id, action); notify(action === "approved" ? "Borrow request approved." : action === "rejected" ? "Borrow request rejected." : "Return confirmed."); } catch (error) { notify(error.message); refreshRequests().catch(() => {}); } finally { setBusyId(null); } };
-  const Table = ({rows, incomingView}) => rows.length ? <div className="table-scroll"><table><thead><tr><th>Request ID</th><th>Item</th><th>{incomingView ? "Borrower" : "Owner"}</th><th>Requested</th><th>Simulated deposit</th><th>Status</th><th>Action</th></tr></thead><tbody>{rows.map(r => <tr key={r.id}><td className="id-cell">{r.id.slice(-8)}</td><td><b>{r.item}</b></td><td>{incomingView ? r.requesterName : r.ownerName}</td><td>{r.date}</td><td>₹{r.deposit}</td><td><Status status={r.status}/></td><td>{incomingView && r.rawStatus === "pending" ? <><button className="table-action" disabled={busyId === r.id} onClick={() => act(r,"approved")}>Approve</button><button className="table-action" disabled={busyId === r.id} onClick={() => act(r,"rejected")}>Reject</button></> : incomingView && r.rawStatus === "approved" ? <button className="table-action" disabled={busyId === r.id} onClick={() => act(r,"return")}>Confirm return</button> : <span className="muted">—</span>}</td></tr>)}</tbody></table></div> : <div className="empty-state"><h3>{incomingView ? "No incoming requests" : "No outgoing requests"}</h3><p>{incomingView ? "Requests for your items will appear here." : "Browse available items and request to borrow one."}</p>{!incomingView && <Link to="/browse" className="btn-primary">Explore items</Link>}</div>;
-  return <main className="page container"><div className="breadcrumb"><Link to="/">Home</Link> / My requests</div><div className="page-title-row"><div><div className="eyebrow">BORROWING ACTIVITY</div><h1>My requests</h1><p>Track your requests and manage requests for your listings.</p></div><Link to="/browse" className="btn-primary">Find an item <ArrowRight size={16}/></Link></div>{requestsLoading ? <div className="empty-state">Loading borrowing records…</div> : <><div className="panel table-panel" style={{marginBottom:"24px"}}><div className="table-tabs"><b>Incoming requests <span>{incoming.length}</span></b><span className="muted">People requesting your items</span></div><Table rows={incoming} incomingView/></div><div className="panel table-panel"><div className="table-tabs"><b>Outgoing requests <span>{outgoing.length}</span></b><span className="muted">Items you requested to borrow</span></div><Table rows={outgoing}/></div></>}</main>;
+  const { requests, setRequests, user, notify } = useAuth();
+  const isSamePerson = (a, b) => (a || "").trim().toLowerCase() === (b || "").trim().toLowerCase();
+  const incoming = requests.filter(r =>
+    (r.ownerEmail && r.ownerEmail === user.email) ||
+    (!r.ownerEmail && isSamePerson(r.ownerName || r.owner, user.name))
+  );
+  const outgoing = requests.filter(r => r.requesterEmail === user.email);
+  const updateStatus = (requestId, status) => {
+    setRequests(old => old.map(r => r.id === requestId ? { ...r, status } : r));
+    notify(status === "Approved" ? "Borrow request accepted." : "Borrow request declined.");
+  };
+  const RequestTable = ({ rows, incomingView }) => rows.length ? <div className="table-scroll"><table><thead><tr><th>Request ID</th><th>Item</th><th>{incomingView ? "Requested by" : "Item owner"}</th><th>Date</th><th>Deposit</th><th>Status</th><th>Action</th></tr></thead><tbody>{rows.map(r => <tr key={r.id}><td className="id-cell">{r.id}</td><td><b>{r.item}</b></td><td>{incomingView ? (r.requesterName || "Community member") : (r.ownerName || r.owner)}</td><td>{r.date}</td><td>₹{r.deposit}</td><td><Status status={r.status}/></td><td>{incomingView && r.status === "Pending" ? <div style={{display:"flex",gap:"8px",flexWrap:"wrap"}}><button className="table-action" onClick={() => updateStatus(r.id, "Approved")}>Accept</button><button className="table-action" onClick={() => updateStatus(r.id, "Declined")}>Decline</button></div> : !incomingView && r.status === "Pending" ? <button className="table-action" onClick={() => updateStatus(r.id, "Cancelled")}>Cancel</button> : <span className="muted">—</span>}</td></tr>)}</tbody></table></div> : <div className="empty-state"><h3>{incomingView ? "No incoming requests" : "You haven't requested any items yet"}</h3><p>{incomingView ? "Requests from neighbours for your listed items will appear here." : "Browse your neighbourhood and request something you need."}</p>{!incomingView && <Link to="/browse" className="btn-primary">Explore items</Link>}</div>;
+  return <main className="page container"><div className="breadcrumb"><Link to="/">Home</Link> / My requests</div><div className="page-title-row"><div><div className="eyebrow">KEEP TRACK OF YOUR SHARES</div><h1>My requests</h1><p>Accept requests for your items and track the items you want to borrow.</p></div><Link to="/browse" className="btn-primary">Find an item <ArrowRight size={16}/></Link></div><div className="panel table-panel" style={{marginBottom:"24px"}}><div className="table-tabs"><b>Incoming requests <span>{incoming.length}</span></b><span className="muted">People requesting to borrow your items</span></div><RequestTable rows={incoming} incomingView={true}/></div><div className="panel table-panel"><div className="table-tabs"><b>My borrowing requests <span>{outgoing.length}</span></b><span className="muted">Items you have requested from neighbours</span></div><RequestTable rows={outgoing} incomingView={false}/></div></main>;
 }
-
 function Transactions() {
-  const { requests } = useAuth();
-  const outgoing = requests.filter(r => !r.incoming);
-  const approved = outgoing.filter(r => r.rawStatus === "approved").reduce((sum,r) => sum + Number(r.deposit || 0), 0);
-  const returned = outgoing.filter(r => r.rawStatus === "returned").reduce((sum,r) => sum + Number(r.deposit || 0), 0);
-  const format = amount => `₹${amount.toLocaleString("en-IN")}`;
-  return <main className="page container"><div className="breadcrumb"><Link to="/">Home</Link> / Transactions</div><div className="page-heading"><div className="eyebrow">SIMULATED DEPOSIT RECORDS</div><h1>Transactions</h1><p>These amounts are informational only. No payment is collected or refunded.</p></div><div className="transaction-summary"><div><Wallet/><small>Approved deposits (simulated)</small><strong>{format(approved)}</strong><span>Currently approved borrowings</span></div><div><CheckCircle2/><small>Returned deposits (simulated)</small><strong>{format(returned)}</strong><span>Returned borrowing records</span></div><div><Clock3/><small>Pending requests</small><strong>{outgoing.filter(r => r.rawStatus === "pending").length}</strong><span>Awaiting owner response</span></div></div><div className="form-note"><ShieldCheck size={19}/><span>Deposit information is simulated. The application does not collect money, process payments, or issue refunds.</span></div><div className="panel table-panel"><div className="panel-heading"><h2>Borrowing history</h2><span className="muted">Database records for your requests</span></div>{outgoing.length ? <div className="table-scroll"><table><thead><tr><th>Item</th><th>Request</th><th>Simulated deposit</th><th>Status</th></tr></thead><tbody>{outgoing.map(r => <tr key={r.id}><td><b>{r.item}</b></td><td>{r.id.slice(-8)}</td><td>{format(r.deposit)}</td><td><Status status={r.status}/></td></tr>)}</tbody></table></div> : <div className="empty-state"><p>Your borrowing activity will appear here.</p><Link to="/browse" className="btn-primary">Browse items</Link></div>}</div></main>;
+  const {requests}=useAuth();
+  return <main className="page container"><div className="breadcrumb"><Link to="/">Home</Link> / Transactions</div><div className="page-heading"><div className="eyebrow">TRANSPARENT & FAIR</div><h1>Transactions</h1><p>View your refundable security deposits and borrowing activity.</p></div><div className="transaction-summary"><div><Wallet/><small>Total deposits held</small><strong>₹800</strong><span>Demo balance</span></div><div><CheckCircle2/><small>Successfully returned</small><strong>₹500</strong><span>Refunded in demo records</span></div><div><Clock3/><small>Awaiting return</small><strong>₹300</strong><span>Pending return confirmation</span></div></div><div className="form-note"><ShieldCheck size={19}/><span>This is a frontend prototype. No real money is collected or transferred. A production version would integrate a licensed payment and escrow provider.</span></div><div className="panel table-panel"><div className="panel-heading"><h2>Deposit activity</h2><span className="muted">Based on your requests</span></div><div className="table-scroll"><table><thead><tr><th>Item</th><th>Request</th><th>Deposit</th><th>Type</th><th>Status</th></tr></thead><tbody>{requests.map(r=><tr key={r.id}><td><b>{r.item}</b></td><td>{r.id}</td><td>₹{r.deposit}</td><td>Refundable deposit</td><td><Status status={r.status}/></td></tr>)}</tbody></table></div></div></main>;
 }
 
 function Profile() {

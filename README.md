@@ -1,21 +1,14 @@
-# Community Surplus Mesh
+# Community Surplus Mesh — Frontend
 
-React + Vite frontend and Express + MongoDB backend for the Community Surplus Mesh neighbourhood item-sharing prototype.
+Responsive React + Vite frontend prototype for the Community Surplus Mesh neighbourhood item-sharing platform.
 
-## Run it locally
+## Run it (important: open this project folder)
 
 1. Extract the ZIP completely.
 2. In VS Code, choose **File → Open Folder** and select the extracted `community-surplus-mesh` folder (the one containing `package.json` and `index.html`).
 3. Open a terminal in that same folder. The terminal path should end in `community-surplus-mesh`.
-4. Install and configure the backend:
-   - `cd backend`
-   - `npm install`
-   - Copy `.env.example` to `.env` and set `MONGO_URI` and a private `JWT_SECRET`.
-   - Run `npm run dev` (or `npm start`). The API listens on `http://localhost:5000`.
-5. In a second terminal at the project root, run `npm install` and `npm run dev`.
-6. Open the Vite URL, normally `http://localhost:5173/`.
-
-The MongoDB server must be running before starting the backend. Set `VITE_API_URL` in a root `.env` file if the API is not at `http://localhost:5000/api`.
+4. Run `npm install`, then `npm run dev`.
+5. Open the local URL printed by Vite, normally `http://localhost:5173/`.
 
 `index.html` loads `/src/main.jsx`. This project uses `.jsx`, not `.tsx`.
 
@@ -35,10 +28,11 @@ Then stop Vite with `Ctrl+C`, run `npm run dev` again from the folder containing
 - Browse/search/filter/sort item listings
 - Item details and borrow request flow
 - List an item form
-- Member dashboard with account-backed activity counts
+- Member dashboard and trust score overview
 - Borrowing/lending requests
 - Transaction/deposit overview
 - Profile editing and How it works page
-- Responsive mobile layout
+- Responsive mobile layout and sample demo data
 
-Borrow requests, listings, profile information and authentication are stored through the API in MongoDB. Authentication tokens are kept in browser local storage. Deposit values are simulated only; this prototype does not collect payments, process refunds, calculate trust scores, or provide image uploads.
+## Prototype limitation
+This is the frontend only. Demo authentication and data use browser state/localStorage. It is not connected to Express or MongoDB; payments/escrow, image uploads, real authentication, and server-side trust scoring are not implemented.
