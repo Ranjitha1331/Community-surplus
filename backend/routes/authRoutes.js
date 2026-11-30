@@ -11,7 +11,9 @@ router.post("/register", async (req, res) => {
     try {
         const { name, email, password, phone, location } = req.body;
 
-        if (!name || !email || !password || password.length < 8)
+        if (typeof name !== "string" || !name.trim() || typeof email !== "string" ||
+            !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) ||
+            typeof password !== "string" || password.length < 8)
             return res.status(400).json({ message: "Invalid details" });
 
         const hashed = await bcrypt.hash(password, 10);
@@ -37,7 +39,7 @@ router.post("/login", async (req, res) => {
     try {
         const { email, password } = req.body;
 
-        if (!email || !password)
+        if (typeof email !== "string" || typeof password !== "string" || !email || !password)
             return res.status(400).json({ message: "Enter email and password" });
 
         const user = await User.findOne({
@@ -91,7 +93,7 @@ router.put("/me", auth, async (req, res) => {
         const user = await User.findByIdAndUpdate(
             req.user.id,
             { name, phone, location },
-            { new: true, runValidators: true }
+            { returnDocument: "after", runValidators: true }
         ).select("-password");
 
         if (!user)

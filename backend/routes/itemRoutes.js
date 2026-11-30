@@ -2,6 +2,19 @@ const express = require("express");
 const Item = require("../models/Item");
 const auth = require("../middleware/authMiddleware");
 
+const categories = new Set([
+    "Tools & DIY", "Electronics", "Home & Garden", "Sports & Outdoors",
+    "Events & Party", "Kitchen", "Other"
+]);
+const conditions = new Set(["Like new", "Excellent", "Good", "Fair"]);
+
+function validItemInput({ name, description, category, condition, deposit }) {
+    return typeof name === "string" && name.trim() &&
+        typeof description === "string" && description.trim() &&
+        categories.has(category) && conditions.has(condition) &&
+        (deposit === undefined || (Number.isFinite(Number(deposit)) && Number(deposit) >= 0));
+}
+
 const router = express.Router();
 
 // Add item
@@ -9,6 +22,9 @@ router.post("/", auth, async (req, res) => {
     try {
         const { name, description, category, condition,
             deposit, image, location, emoji } = req.body;
+
+        if (!validItemInput({ name, description, category, condition, deposit }))
+            return res.status(400).json({ message: "Check the item name, description, category, condition and deposit" });
 
         const item = await Item.create({
             name, description, category, condition,
@@ -26,7 +42,7 @@ router.post("/", auth, async (req, res) => {
 router.get("/", async (req, res) => {
     try {
         const { search, category } = req.query;
-        const filter = {};
+        const filter = { available: { $ne: false } };
 
         if (typeof search === "string" && search) {
             const safeSearch = search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -72,11 +88,14 @@ router.put("/:id", auth, async (req, res) => {
         const { name, description, category, condition,
             deposit, image, location, emoji } = req.body;
 
+        if (!validItemInput({ name, description, category, condition, deposit }))
+            return res.status(400).json({ message: "Check the item name, description, category, condition and deposit" });
+
         const item = await Item.findOneAndUpdate(
             { _id: req.params.id, owner: req.user.id, available: true },
             { name, description, category, condition,
                 deposit, image, location, emoji },
-            { new: true, runValidators: true }
+            { returnDocument: "after", runValidators: true }
         );
 
         if (!item)

@@ -12,7 +12,21 @@ export async function api(path, method = "GET", body) {
         body: body ? JSON.stringify(body) : undefined
     });
 
-    const data = await res.json();
+    const text = await res.text();
+    let data = {};
+    if (text) {
+        try {
+            data = JSON.parse(text);
+        } catch {
+            data = { message: text };
+        }
+    }
+
+    if (res.status === 401) {
+        localStorage.removeItem("csm-token");
+        localStorage.removeItem("csm-user");
+        window.dispatchEvent(new Event("csm:unauthorized"));
+    }
 
     if (!res.ok)
         throw new Error(data.message || "Request failed");
